@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+  const [isOpen, setIsOpen] = useState(false);
 import { Subscription, SubscriptionFilter } from '../types/subscription';
 import { INITIAL_SUBSCRIPTIONS } from '../data/seed';
 import { loadPersisted, savePersisted } from '../utils/storage';
