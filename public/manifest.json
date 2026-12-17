@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "AndrewTab — A Calmer New Tab",
+  "short_name": "AndrewTab",
+  "version": "1.0.0",
+  "description": "A minimal, personal and local-first new tab, with an app hub, wallpaper studio and quiet focus tools.",
+  "author": "Ashutosh Palhare",
+  "homepage_url": "https://github.com/ashutoshpalhare",
+  "chrome_url_overrides": {
+    "newtab": "index.html"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://api.open-meteo.com/*",
+    "https://geocoding-api.open-meteo.com/*",
+    "https://api.unsplash.com/*"
+  ],
+  "offline_enabled": true
+}
