@@ -132,6 +132,17 @@ export function FolderPopup({
   }, [folderApps, search]);
 
   const handleLaunch = (event: MouseEvent<HTMLAnchorElement>, app: AppDef) => {
+    // Let the browser handle modified clicks so users can open links in
+    // background tabs, new windows, or the current tab as expected.
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
     event.preventDefault();
     const now = Date.now();
     if (
