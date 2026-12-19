@@ -108,7 +108,7 @@ export function writeBackupData(data: Record<string, unknown>): void {
   });
 }
 
-export function clearAppData(): void {
+export async function clearAppData(): Promise<void> {
   try {
     const keys: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -119,17 +119,30 @@ export function clearAppData(): void {
   } catch {
     // no-op
   }
+
   const store = chromeStore();
-  if (store) {
+  if (!store) return;
+
+  // Chrome storage is asynchronous. Wait for removal to finish before a
+  // caller reloads the extension, otherwise the callback can be interrupted.
+  await new Promise<void>((resolve) => {
     try {
       store.get(null, (items) => {
         const keys = Object.keys(items).filter((key) => key.startsWith(PREFIX));
-        if (keys.length) store.remove(keys);
+        if (!keys.length) {
+          resolve();
+          return;
+        }
+        try {
+          store.remove(keys, resolve);
+        } catch {
+          resolve();
+        }
       });
     } catch {
-      // no-op
+      resolve();
     }
-  }
+  });
 }
 
 /* ------------------------------- IndexedDB -------------------------------- */
