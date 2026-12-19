@@ -29,7 +29,17 @@ export function AppTile({
   onEdit,
 }: AppTileProps) {
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    // Prevent the browser's native new-tab navigation; `onOpen` handles it.
+    // Preserve native browser behaviour for Cmd/Ctrl/Shift/Alt-click.
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    // A plain click is routed through onOpen so the visit is recorded once.
     event.preventDefault();
     onOpen();
   };
