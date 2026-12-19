@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  allLocal,
+  clearAppData,
+  formatTimeAgo,
+  makeId,
+  normalizeUrl,
+  todayKey,
+  writeBackupData,
+  writeLocal,
+} from "./storage";
+
+const KEY = (name: string) => `andrewtab:${name}`;
+
+describe("normalizeUrl", () => {
+  it("prepends https:// to bare hosts", () => {
+    expect(normalizeUrl("github.com")).toBe("https://github.com/");
+    expect(normalizeUrl("example.com/path?q=1")).toBe(
+      "https://example.com/path?q=1"
+    );
+  });
+
+  it("keeps valid absolute http(s) URLs", () => {
+    expect(normalizeUrl("https://docs.example.com/a")).toBe(
+      "https://docs.example.com/a"
+    );
+    expect(normalizeUrl("http://192.168.1.10:3000/x")).toBe(
+      "http://192.168.1.10:3000/x"
+    );
+  });
+
+  it("rejects empty, unsafe protocols and hostless values", () => {
+    expect(normalizeUrl("   ")).toBeNull();
+    expect(normalizeUrl("javascript:alert(1)")).toBeNull();
+    expect(normalizeUrl("ftp://files.example.com")).toBeNull();
+    expect(normalizeUrl("not a url")).toBeNull();
+    // Single-label hosts (e.g. bare "localhost") are not valid app addresses.
+    expect(normalizeUrl("localhost:3000")).toBeNull();
+  });
+
+  it("trims surrounding whitespace", () => {
+    expect(normalizeUrl("  https://example.com  ")).toBe(
+      "https://example.com/"
+    );
+  });
+});
+
+describe("formatTimeAgo", () => {
+  it("formats relative timestamps", () => {
+    expect(formatTimeAgo(Date.now())).toBe("Just now");
+    expect(formatTimeAgo(Date.now() - 5 * 60_000)).toBe("5m ago");
+    expect(formatTimeAgo(Date.now() - 3 * 3_600_000)).toBe("3h ago");
+    expect(formatTimeAgo(Date.now() - 2 * 86_400_000)).toBe("2d ago");
+  });
+});
+
+describe("todayKey", () => {
+  it("returns a local YYYY-MM-DD string", () => {
+    const key = todayKey(new Date(2026, 0, 5, 23, 30));
+    expect(key).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(key.endsWith("-01-05")).toBe(true);
+  });
+});
+
+describe("makeId", () => {
+  it("produces unique, prefixed identifiers", () => {
+    const a = makeId("app");
+    const b = makeId("app");
+    expect(a).toMatch(/^app_/);
+    expect(a).not.toBe(b);
+  });
+});
+
+describe("backup handling", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("excludes the Unsplash key from exports", () => {
+    writeLocal("settings", { name: "Mr. AP" });
+    writeLocal("unsplashKey", "super-secret-key");
+    const exported = allLocal();
+    expect(exported.settings).toEqual({ name: "Mr. AP" });
+    expect(exported).not.toHaveProperty("unsplashKey");
+    // The key itself must remain in local storage (JSON-encoded) — only the
+    // exported backup is filtered.
+    expect(window.localStorage.getItem(KEY("unsplashKey"))).toBe(
+      JSON.stringify("super-secret-key")
+    );
+  });
+
+  it("ignores the Unsplash key when restoring a backup", () => {
+    writeBackupData({
+      settings: { name: "Restored" },
+      unsplashKey: "should-not-be-written",
+    });
+    expect(window.localStorage.getItem(KEY("unsplashKey"))).toBeNull();
+    expect(allLocal().settings).toEqual({ name: "Restored" });
+  });
+});
+
+describe("clearAppData", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    delete window.chrome;
+  });
+
+  it("waits for Chrome storage cleanup and preserves unrelated keys", async () => {
+    const removed: string[][] = [];
+    window.localStorage.setItem(KEY("settings"), JSON.stringify({ theme: "dark" }));
+    window.localStorage.setItem("unrelated", "keep");
+
+    window.chrome = {
+      storage: {
+        local: {
+          get: (_keys, callback) => {
+            callback({
+              "andrewtab:settings": { theme: "dark" },
+              "andrewtab:notes": [],
+              unrelated: true,
+            });
+          },
+          set: () => undefined,
+          remove: (keys, callback) => {
+            removed.push(Array.isArray(keys) ? keys : [keys]);
+            callback?.();
+          },
+        },
+      },
+    };
+
+    await clearAppData();
+
+    expect(window.localStorage.getItem(KEY("settings"))).toBeNull();
+    expect(window.localStorage.getItem("unrelated")).toBe("keep");
+    expect(removed).toEqual([["andrewtab:settings", "andrewtab:notes"]]);
+  });
+});
