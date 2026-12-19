@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   allLocal,
+  clearAppData,
   formatTimeAgo,
   makeId,
   normalizeUrl,
@@ -99,5 +100,47 @@ describe("backup handling", () => {
     });
     expect(window.localStorage.getItem(KEY("unsplashKey"))).toBeNull();
     expect(allLocal().settings).toEqual({ name: "Restored" });
+  });
+});
+
+describe("clearAppData", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    delete window.chrome;
+  });
+
+  it("waits for Chrome storage cleanup and preserves unrelated keys", async () => {
+    const removed: string[][] = [];
+    window.localStorage.setItem(KEY("settings"), JSON.stringify({ theme: "dark" }));
+    window.localStorage.setItem("unrelated", "keep");
+
+    window.chrome = {
+      storage: {
+        local: {
+          get: (_keys, callback) => {
+            callback({
+              "andrewtab:settings": { theme: "dark" },
+              "andrewtab:notes": [],
+              unrelated: true,
+            });
+          },
+          set: () => undefined,
+          remove: (keys, callback) => {
+            removed.push(Array.isArray(keys) ? keys : [keys]);
+            callback?.();
+          },
+        },
+      },
+    };
+
+    await clearAppData();
+
+    expect(window.localStorage.getItem(KEY("settings"))).toBeNull();
+    expect(window.localStorage.getItem("unrelated")).toBe("keep");
+    expect(removed).toEqual([["andrewtab:settings", "andrewtab:notes"]]);
   });
 });
