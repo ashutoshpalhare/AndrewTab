@@ -991,8 +991,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const resetEverything = useCallback(async () => {
-    clearAppData();
-    await clearWallpaperBlobs();
+    await Promise.all([clearAppData(), clearWallpaperBlobs()]);
     window.location.reload();
   }, []);
 
