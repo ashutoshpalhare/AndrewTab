@@ -15,6 +15,7 @@ import { useApp } from "@/store/AppProvider";
 import { normalizeUrl, readLocal, writeLocal } from "@/lib/storage";
 import type { Wallpaper, WallpaperFit } from "@/lib/types";
 import { WallpaperThumb } from "@/components/ui";
+import { DEFAULT_WALLPAPERS } from "@/data/wallpapers";
 
 type SourceId = "unsplash" | "upload" | "url";
 
@@ -700,9 +701,13 @@ export function WallpaperStudio() {
                     item.kind === "default"
                       ? undefined
                       : () => {
+                          const nextPreview =
+                            wallpaper.active.id === item.id
+                              ? DEFAULT_WALLPAPERS[0]
+                              : wallpaper.active;
                           removeWallpaper(item.id);
                           if (preview.id === item.id) {
-                            setPreview(wallpaper.active);
+                            resetPreviewState(nextPreview);
                           }
                         }
                   }
