@@ -167,53 +167,58 @@ function openDb(): Promise<IDBDatabase> {
 
 export async function saveWallpaperBlob(key: string, dataUrl: string) {
   const db = await openDb();
-  return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(DB_STORE, "readwrite");
-    tx.objectStore(DB_STORE).put(dataUrl, key);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
-  });
-}
-
-export async function getWallpaperBlob(key: string): Promise<string | undefined> {
   try {
-    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).put(dataUrl, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Wallpaper save aborted"));
+    });
+  } finally {
+    db.close();
+  }
+}
+export async function getWallpaperBlob(key: string): Promise<string | undefined> {
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openDb();
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, "readonly");
+      const tx = db!.transaction(DB_STORE, "readonly");
       const request = tx.objectStore(DB_STORE).get(key);
       request.onsuccess = () => resolve(request.result as string | undefined);
       request.onerror = () => reject(request.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Wallpaper read aborted"));
     });
   } catch {
     return undefined;
+  } finally {
+    db?.close();
   }
 }
-
 export async function deleteWallpaperBlob(key: string): Promise<void> {
+  let db: IDBDatabase | undefined;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, "readwrite");
+      const tx = db!.transaction(DB_STORE, "readwrite");
       tx.objectStore(DB_STORE).delete(key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Wallpaper delete aborted"));
     });
   } catch {
     // no-op
+  } finally {
+    db?.close();
   }
 }
-
 export async function allWallpaperBlobs(): Promise<Record<string, string>> {
+  let db: IDBDatabase | undefined;
   try {
-    const db = await openDb();
+    db = await openDb();
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, "readonly");
+      const tx = db!.transaction(DB_STORE, "readonly");
       const request = tx.objectStore(DB_STORE).getAllKeys();
       const valuesRequest = tx.objectStore(DB_STORE).getAll();
       tx.oncomplete = () => {
@@ -226,26 +231,31 @@ export async function allWallpaperBlobs(): Promise<Record<string, string>> {
         resolve(result);
       };
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Wallpaper read aborted"));
     });
   } catch {
     return {};
+  } finally {
+    db?.close();
   }
 }
-
 export async function clearWallpaperBlobs(): Promise<void> {
+  let db: IDBDatabase | undefined;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, "readwrite");
+      const tx = db!.transaction(DB_STORE, "readwrite");
       tx.objectStore(DB_STORE).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Wallpaper clear aborted"));
     });
   } catch {
     // no-op
+  } finally {
+    db?.close();
   }
 }
-
 /* -------------------------------- Helpers --------------------------------- */
 
 export const makeId = (prefix = "id") =>

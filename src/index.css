@@ -1757,8 +1757,18 @@ input[type="range"]::-moz-range-thumb {
   opacity: 0;
   transition: opacity 140ms ease;
 }
-.saved-thumb:hover .saved-thumb__remove {
+.saved-thumb:hover .saved-thumb__remove,
+.saved-thumb:focus-within .saved-thumb__remove {
   opacity: 1;
+}
+
+/* Touch screens have no hover state, so keep the remove action discoverable. */
+@media (hover: none) {
+  .saved-thumb__remove {
+    opacity: 1;
+    width: 24px;
+    height: 24px;
+  }
 }
 
 .unsplash-results {
