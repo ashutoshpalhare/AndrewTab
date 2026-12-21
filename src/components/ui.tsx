@@ -201,7 +201,8 @@ export function WallpaperThumb({
           <X size={11} />
         </button>
       ) : null}
-    </div>;
+    </div>
+  );
 }
 
 export function Toggle({
