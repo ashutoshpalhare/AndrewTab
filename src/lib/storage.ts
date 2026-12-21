@@ -25,11 +25,40 @@ const BACKUP_DATA_KEYS = new Set([
   "goals",
   "wallpaper",
   "weatherPlace",
+  "timerState",
 ]);
 
 export interface ValidatedBackup {
   data: Record<string, unknown>;
   uploads: Record<string, string>;
+}
+
+export type TimerMode = "focus" | "break";
+
+export interface PersistedTimerState {
+  duration: number;
+  remaining: number;
+  running: boolean;
+  endsAt: number;
+  mode: TimerMode;
+  sessions: number;
+  date: string;
+}
+
+export function restoreTimerState(stored: PersistedTimerState, now = Date.now()): { state: PersistedTimerState; completedMode: TimerMode | null } {
+  const today = todayKey(new Date(now));
+  const base = { ...stored, sessions: stored.date === today ? stored.sessions : 0, date: today };
+  if (!stored.running) return { state: base, completedMode: null };
+  if (stored.endsAt > now) {
+    return { state: { ...base, remaining: Math.max(0, Math.round((stored.endsAt - now) / 1000)) }, completedMode: null };
+  }
+  const completedMode = stored.mode;
+  const completedFocus = completedMode === "focus";
+  const nextDuration = completedFocus ? 5 * 60 : 25 * 60;
+  return {
+    state: { ...base, mode: completedFocus ? "break" : "focus", duration: nextDuration, remaining: nextDuration, running: false, endsAt: 0, sessions: base.sessions + (completedFocus ? 1 : 0) },
+    completedMode,
+  };
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -174,8 +203,8 @@ function validWallpaper(value: unknown): boolean {
     Array.isArray(value.saved) &&
     value.saved.every(validItem) &&
     ["cover", "contain", "center"].includes(String(value.fit)) &&
-    isFiniteNumber(value.blur) && value.blur >= 0 && value.blur <= 100 &&
-    isFiniteNumber(value.overlay) && value.overlay >= 0 && value.overlay <= 100 &&
+    isFiniteNumber(value.blur) && value.blur >= 0 && value.blur <= 24 &&
+    isFiniteNumber(value.overlay) && value.overlay >= 0 && value.overlay <= 80 &&
     [0, 15, 60, 1440].includes(Number(value.rotation))
   );
 }
@@ -215,6 +244,15 @@ function validDataEntry(key: string, value: unknown): boolean {
         isString(item.unit) && isFiniteNumber(item.createdAt)
       );
     case "wallpaper": return validWallpaper(value);
+    case "timerState":
+      return isPlainRecord(value) &&
+        isFiniteNumber(value.duration) && value.duration > 0 &&
+        isFiniteNumber(value.remaining) && value.remaining >= 0 && value.remaining <= value.duration &&
+        typeof value.running === "boolean" &&
+        isFiniteNumber(value.endsAt) &&
+        ["focus", "break"].includes(String(value.mode)) &&
+        isFiniteNumber(value.sessions) && value.sessions >= 0 &&
+        isString(value.date) && /^\d{4}-\d{2}-\d{2}$/.test(value.date);
     case "weatherPlace":
       return isPlainRecord(value) && isString(value.name) &&
         (value.country === undefined || isString(value.country)) &&
