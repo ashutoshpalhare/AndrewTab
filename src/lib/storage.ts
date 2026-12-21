@@ -9,6 +9,60 @@ const DB_STORE = "wallpapers";
  */
 export const BACKUP_EXCLUDED_KEYS = ["unsplashKey"] as const;
 
+const BACKUP_DATA_KEYS = new Set([
+  "settings",
+  "customApps",
+  "appOverrides",
+  "containers",
+  "favorites",
+  "pinned",
+  "recent",
+  "history",
+  "bookmarks",
+  "todos",
+  "notes",
+  "habits",
+  "goals",
+  "wallpaper",
+  "weatherPlace",
+]);
+
+export interface ValidatedBackup {
+  data: Record<string, unknown>;
+  uploads: Record<string, string>;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/** Validate the complete v1 backup before any persisted data is changed. */
+export function validateBackupPayload(payload: unknown): ValidatedBackup | null {
+  if (!isPlainRecord(payload)) return null;
+  if (payload.product !== "AndrewTab" || payload.version !== 1) return null;
+  if (!isPlainRecord(payload.data) || !isPlainRecord(payload.uploads)) return null;
+
+  const data = payload.data;
+  if (Object.keys(data).some((key) => !BACKUP_DATA_KEYS.has(key))) return null;
+
+  const uploads = payload.uploads;
+  const safeUploads: Record<string, string> = {};
+  for (const [key, value] of Object.entries(uploads)) {
+    if (!/^wallpaperBlob_[a-z0-9_]+$/i.test(key)) return null;
+    if (
+      typeof value !== "string" ||
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+    ) {
+      return null;
+    }
+    safeUploads[key] = value;
+  }
+
+  return { data, uploads: safeUploads };
+}
+
 declare global {
   interface Window {
     chrome?: {
