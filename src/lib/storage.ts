@@ -80,7 +80,7 @@ function validSettings(value: unknown): boolean {
     isString(value.name) &&
     ["light", "dark", "system"].includes(String(value.theme)) &&
     isString(value.accent) &&
-    /^#[a-f\\d]{6}$/i.test(value.accent) &&
+    /^#[a-f\d]{6}$/i.test(value.accent) &&
     isString(value.accentName) &&
     engines.includes(String(value.engine)) &&
     ["clock24", "showSeconds", "showGreeting", "showDate", "showShortcuts", "showDock", "sidebarExpanded", "dynamicColor"].every(
@@ -128,7 +128,7 @@ function validContainers(value: unknown): boolean {
       isString(container.name) &&
       icons.includes(String(container.icon)) &&
       isString(container.color) &&
-      /^#[a-f\\d]{6}$/i.test(container.color) &&
+      /^#[a-f\d]{6}$/i.test(container.color) &&
       isStringArray(container.appIds) &&
       (container.hidden === undefined || typeof container.hidden === "boolean") &&
       (container.isDefault === undefined || typeof container.isDefault === "boolean")
@@ -153,6 +153,8 @@ function validWallpaper(value: unknown): boolean {
   const validItem = (item: unknown) => {
     if (!isPlainRecord(item) || !isString(item.id) || !isString(item.name) || !isString(item.kind) || !isString(item.url) || !isFiniteNumber(item.addedAt)) return false;
     if (!["default", "url", "upload", "unsplash"].includes(item.kind)) return false;
+    if (["author", "credit", "link"].some((key) => item[key] !== undefined && !isString(item[key]))) return false;
+    if (item.link !== undefined && !isSafeWebUrl(item.link)) return false;
     if (item.kind === "upload") {
       return /^wallpaperBlob_[a-z0-9_]+$/i.test(String(item.storageKey ?? "")) && item.url === "";
     }
@@ -241,7 +243,7 @@ export function validateBackupPayload(payload: unknown): ValidatedBackup | null 
     if (!/^wallpaperBlob_[a-z0-9_]+$/i.test(key)) return null;
     if (
       !isString(value) ||
-      !/^data:image\\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ||
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ||
       value.length > 21 * 1024 * 1024
     ) return null;
     totalUploadBytes += value.length;
