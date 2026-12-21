@@ -162,61 +162,46 @@ export function WallpaperThumb({
   useEffect(() => setFailed(false), [src]);
   const name = wallpaper?.name ?? label ?? "Wallpaper";
   return (
-    <button
-      type="button"
-      className="saved-thumb"
-      data-active={active || false}
-      onClick={onSelect}
-      title={failed ? `${name} (image unavailable)` : name}
-    >
-      {src && !failed ? (
-        <img
-          src={src}
-          alt={name}
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          style={{
-            display: "grid",
-            placeItems: "center",
-            width: "100%",
-            height: "100%",
-            background:
-              "linear-gradient(135deg, color-mix(in srgb, var(--accent) 32%, transparent), color-mix(in srgb, var(--ink) 22%, transparent))",
-            color: "var(--ink)",
-            fontSize: 15,
-          }}
-        >
-          {name.trim().charAt(0).toUpperCase() || "A"}
-        </span>
-      )}
-      <span className="saved-thumb__label">{name}</span>
+    <div className="saved-thumb" data-active={active || false}>
+      <button
+        type="button"
+        className="saved-thumb__select"
+        onClick={onSelect}
+        title={failed ? `${name} (image unavailable)` : name}
+        aria-label={`Select wallpaper ${name}`}
+      >
+        {src && !failed ? (
+          <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+        ) : (
+          <span
+            aria-hidden="true"
+            style={{
+              display: "grid",
+              placeItems: "center",
+              width: "100%",
+              height: "100%",
+              background: "linear-gradient(135deg, color-mix(in srgb, var(--accent) 32%, transparent), color-mix(in srgb, var(--ink) 22%, transparent))",
+              color: "var(--ink)",
+              fontSize: 15,
+            }}
+          >
+            {name.trim().charAt(0).toUpperCase() || "A"}
+          </span>
+        )}
+        <span className="saved-thumb__label">{name}</span>
+      </button>
       {onRemove ? (
-        <span
-          role="button"
-          tabIndex={0}
-          aria-label="Remove wallpaper"
+        <button
+          type="button"
+          aria-label={`Remove ${name} wallpaper`}
+          title={`Remove ${name}`}
           className="saved-thumb__remove"
-          onClick={(event) => {
-            event.stopPropagation();
-            onRemove();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              event.stopPropagation();
-              onRemove();
-            }
-          }}
+          onClick={onRemove}
         >
           <X size={11} />
-        </span>
+        </button>
       ) : null}
-    </button>
-  );
+    </div>;
 }
 
 export function Toggle({
