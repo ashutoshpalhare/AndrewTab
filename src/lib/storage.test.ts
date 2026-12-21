@@ -6,6 +6,7 @@ import {
   makeId,
   normalizeUrl,
   todayKey,
+  validateBackupPayload,
   writeBackupData,
   writeLocal,
 } from "./storage";
@@ -91,6 +92,33 @@ describe("backup handling", () => {
     expect(window.localStorage.getItem(KEY("unsplashKey"))).toBe(
       JSON.stringify("super-secret-key")
     );
+  });
+
+  it("accepts only supported versioned backup payloads", () => {
+    const valid = {
+      product: "AndrewTab",
+      version: 1,
+      data: { settings: { name: "Restored" }, wallpaper: { saved: [] } },
+      uploads: {
+        wallpaperBlob_upload_123: "data:image/png;base64,aGVsbG8=",
+      },
+    };
+    expect(validateBackupPayload(valid)).toEqual({
+      data: valid.data,
+      uploads: valid.uploads,
+    });
+    expect(validateBackupPayload({ ...valid, version: 2 })).toBeNull();
+    expect(validateBackupPayload({ ...valid, data: [] })).toBeNull();
+    expect(
+      validateBackupPayload({ ...valid, data: { settings: {}, arbitrary: "value" } })
+    ).toBeNull();
+    expect(
+      validateBackupPayload({
+        ...valid,
+        uploads: { wallpaperBlob_bad: "data:text/html;base64,PHNjcmlwdD4=" },
+      })
+    ).toBeNull();
+    expect(validateBackupPayload({ ...valid, uploads: [] })).toBeNull();
   });
 
   it("ignores the Unsplash key when restoring a backup", () => {

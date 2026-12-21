@@ -27,6 +27,7 @@ import {
   readChrome,
   readLocal,
   saveWallpaperBlob,
+  validateBackupPayload,
   writeBackupData,
   writeLocal,
 } from "@/lib/storage";
@@ -967,25 +968,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const importBackup = useCallback(
     async (payload: unknown) => {
-      if (!payload || typeof payload !== "object") return false;
-      const record = payload as Record<string, unknown>;
-      if (record.product !== "AndrewTab") return false;
-      const data = record.data;
-      if (!data || typeof data !== "object") return false;
-      writeBackupData(data as Record<string, unknown>);
-      const uploads = record.uploads;
-      if (uploads && typeof uploads === "object") {
+      const backup = validateBackupPayload(payload);
+      if (!backup) return false;
+
+      try {
         await Promise.all(
-          Object.entries(uploads as Record<string, string>).map(
-            async ([key, value]) => {
-              if (typeof value === "string" && value.startsWith("data:")) {
-                await saveWallpaperBlob(key, value);
-              }
-            }
+          Object.entries(backup.uploads).map(([key, value]) =>
+            saveWallpaperBlob(key, value)
           )
         );
+
+        const existingUploads = await allWallpaperBlobs();
+        await Promise.all(
+          Object.keys(existingUploads)
+            .filter((key) => !(key in backup.uploads))
+            .map((key) => deleteWallpaperBlob(key))
+        );
+
+        writeBackupData(backup.data);
+        return true;
+      } catch {
+        return false;
       }
-      return true;
     },
     []
   );
