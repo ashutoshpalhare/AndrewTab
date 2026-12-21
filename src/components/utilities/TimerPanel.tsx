@@ -1,22 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Pause, Play, RotateCcw } from "lucide-react";
 import { useApp } from "@/store/AppProvider";
-import { readLocal, todayKey, writeLocal } from "@/lib/storage";
+import { readLocal, restoreTimerState, todayKey, writeLocal, type PersistedTimerState } from "@/lib/storage";
 
 const TIMER_KEY = "timerState";
-type TimerMode = "focus" | "break";
+type TimerMode = PersistedTimerState["mode"];
 
-interface TimerPersisted {
-  duration: number;
-  remaining: number;
-  running: boolean;
-  endsAt: number;
-  mode: TimerMode;
-  sessions: number;
-  date: string;
-}
-
-const TIMER_DEFAULT: TimerPersisted = {
+const TIMER_DEFAULT: PersistedTimerState = {
   duration: 25 * 60,
   remaining: 25 * 60,
   running: false,
@@ -52,28 +42,30 @@ function playChime() {
 
 export function TimerPanel() {
   const { notify } = useApp();
-  const [state, setState] = useState<TimerPersisted>(() => {
-    const stored = readLocal<TimerPersisted>(TIMER_KEY, TIMER_DEFAULT);
-    if (stored.date !== todayKey()) {
-      return { ...stored, sessions: 0, date: todayKey() };
-    }
-    if (stored.running && stored.endsAt > Date.now()) {
-      return {
-        ...stored,
-        remaining: Math.max(0, Math.round((stored.endsAt - Date.now()) / 1000)),
-      };
-    }
-    if (stored.running) {
-      return { ...stored, running: false, remaining: stored.duration };
-    }
-    return stored;
-  });
+  const [restored] = useState(() =>
+    restoreTimerState(readLocal<PersistedTimerState>(TIMER_KEY, TIMER_DEFAULT))
+  );
+  const [state, setState] = useState<PersistedTimerState>(restored.state);
   const finished = useRef(false);
-  const [doneNote, setDoneNote] = useState("");
+  const [doneNote, setDoneNote] = useState(() =>
+    restored.completedMode === "focus"
+      ? "Focus complete — a short break is ready."
+      : restored.completedMode === "break"
+        ? "Break complete. Ready when you are."
+        : ""
+  );
 
   useEffect(() => {
     writeLocal(TIMER_KEY, state);
   }, [state]);
+
+  useEffect(() => {
+    if (restored.completedMode === "focus") {
+      notify("Focus session completed while the panel was closed.", "success");
+    } else if (restored.completedMode === "break") {
+      notify("Break finished while the panel was closed.", "success");
+    }
+  }, [notify, restored.completedMode]);
 
   useEffect(() => {
     if (!state.running) return;
@@ -283,7 +275,7 @@ export function TimerPanel() {
         </p>
       ) : null}
       <p style={{ margin: 0, fontSize: 9, color: "var(--faint)", textAlign: "center" }}>
-        Your timer keeps running while this panel is closed.
+        The timer tracks its end time while this panel is closed. Completion is handled when you reopen it.
       </p>
     </div>
   );

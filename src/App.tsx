@@ -57,7 +57,7 @@ function FocusMode({ onExit }: { onExit: () => void }) {
   }, [onExit]);
 
   return (
-    <div className="focus-mode" role="dialog" aria-label="Focus mode">
+    <div className="focus-mode" role="dialog" aria-modal="true" aria-label="Focus mode">
       <Time now={now} settings={settings} />
       <div className="focus-date">{formatDate(now)}</div>
       <p className="focus-hint">

@@ -25,6 +25,7 @@ const BACKUP_DATA_KEYS = new Set([
   "goals",
   "wallpaper",
   "weatherPlace",
+  "timerState",
 ]);
 
 export interface ValidatedBackup {
@@ -32,10 +33,233 @@ export interface ValidatedBackup {
   uploads: Record<string, string>;
 }
 
+export type TimerMode = "focus" | "break";
+
+export interface PersistedTimerState {
+  duration: number;
+  remaining: number;
+  running: boolean;
+  endsAt: number;
+  mode: TimerMode;
+  sessions: number;
+  date: string;
+}
+
+export function restoreTimerState(stored: PersistedTimerState, now = Date.now()): { state: PersistedTimerState; completedMode: TimerMode | null } {
+  const today = todayKey(new Date(now));
+  const base = { ...stored, sessions: stored.date === today ? stored.sessions : 0, date: today };
+  if (!stored.running) return { state: base, completedMode: null };
+  if (stored.endsAt > now) {
+    return { state: { ...base, remaining: Math.max(0, Math.round((stored.endsAt - now) / 1000)) }, completedMode: null };
+  }
+  const completedMode = stored.mode;
+  const completedFocus = completedMode === "focus";
+  const nextDuration = completedFocus ? 5 * 60 : 25 * 60;
+  return {
+    state: { ...base, mode: completedFocus ? "break" : "focus", duration: nextDuration, remaining: nextDuration, running: false, endsAt: 0, sessions: base.sessions + (completedFocus ? 1 : 0) },
+    completedMode,
+  };
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isSafeWebUrl(value: unknown): value is string {
+  if (!isString(value)) return false;
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      Boolean(url.hostname.includes(".")) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSafeIcon(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isString(value) &&
+      (value.startsWith("emoji:") || isSafeWebUrl(value)))
+  );
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString);
+}
+
+function validSettings(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  const engines = ["google", "bing", "duckduckgo", "brave", "ecosia", "perplexity"];
+  return (
+    isString(value.name) &&
+    ["light", "dark", "system"].includes(String(value.theme)) &&
+    isString(value.accent) &&
+    /^#[a-f\d]{6}$/i.test(value.accent) &&
+    isString(value.accentName) &&
+    engines.includes(String(value.engine)) &&
+    ["clock24", "showSeconds", "showGreeting", "showDate", "showShortcuts", "showDock", "sidebarExpanded", "dynamicColor"].every(
+      (key) => typeof value[key] === "boolean"
+    ) &&
+    isStringArray(value.shortcuts)
+  );
+}
+
+function validAppRecord(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  const categories = ["dev", "ai-chat", "ai-image", "pdf", "learning", "career", "email", "exam", "google", "custom"];
+  return (
+    isString(value.id) &&
+    isString(value.name) &&
+    isSafeWebUrl(value.url) &&
+    Array.isArray(value.categories) &&
+    value.categories.length > 0 &&
+    value.categories.every((category) => categories.includes(String(category))) &&
+    value.isCustom === true &&
+    isFiniteNumber(value.createdAt) &&
+    isSafeIcon(value.iconUrl)
+  );
+}
+
+function validAppOverrides(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  return Object.values(value).every((override) => {
+    if (!isPlainRecord(override)) return false;
+    return (
+      (override.name === undefined || isString(override.name)) &&
+      (override.url === undefined || isSafeWebUrl(override.url)) &&
+      isSafeIcon(override.iconUrl)
+    );
+  });
+}
+
+function validContainers(value: unknown): boolean {
+  const icons = ["sparkles", "globe", "message", "code", "wrench", "briefcase", "folder", "bot", "layers", "book", "mail", "compass", "music", "star", "zap", "graduation"];
+  return (
+    Array.isArray(value) &&
+    value.every((container) =>
+      isPlainRecord(container) &&
+      isString(container.id) &&
+      isString(container.name) &&
+      icons.includes(String(container.icon)) &&
+      isString(container.color) &&
+      /^#[a-f\d]{6}$/i.test(container.color) &&
+      isStringArray(container.appIds) &&
+      (container.hidden === undefined || typeof container.hidden === "boolean") &&
+      (container.isDefault === undefined || typeof container.isDefault === "boolean")
+    )
+  );
+}
+
+function validActivityEntries(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((entry) =>
+      isPlainRecord(entry) &&
+      isString(entry.id) &&
+      isString(entry.name) &&
+      isSafeWebUrl(entry.url) &&
+      isFiniteNumber(entry.at)
+    )
+  );
+}
+
+function validWallpaper(value: unknown): boolean {
+  const validItem = (item: unknown) => {
+    if (!isPlainRecord(item) || !isString(item.id) || !isString(item.name) || !isString(item.kind) || !isString(item.url) || !isFiniteNumber(item.addedAt)) return false;
+    if (!["default", "url", "upload", "unsplash"].includes(item.kind)) return false;
+    if (["author", "credit", "link"].some((key) => item[key] !== undefined && !isString(item[key]))) return false;
+    if (item.link !== undefined && !isSafeWebUrl(item.link)) return false;
+    if (item.kind === "upload") {
+      return /^wallpaperBlob_[a-z0-9_]+$/i.test(String(item.storageKey ?? "")) && item.url === "";
+    }
+    try {
+      const url = new URL(item.url);
+      const allowedProtocol = item.kind === "default"
+        ? ["http:", "https:", "chrome-extension:"].includes(url.protocol)
+        : ["http:", "https:"].includes(url.protocol);
+      return allowedProtocol && (url.protocol === "chrome-extension:" || Boolean(url.hostname));
+    } catch {
+      return false;
+    }
+  };
+  return (
+    isPlainRecord(value) &&
+    validItem(value.active) &&
+    Array.isArray(value.saved) &&
+    value.saved.every(validItem) &&
+    ["cover", "contain", "center"].includes(String(value.fit)) &&
+    isFiniteNumber(value.blur) && value.blur >= 0 && value.blur <= 24 &&
+    isFiniteNumber(value.overlay) && value.overlay >= 0 && value.overlay <= 80 &&
+    [0, 15, 60, 1440].includes(Number(value.rotation))
+  );
+}
+
+function validDataEntry(key: string, value: unknown): boolean {
+  switch (key) {
+    case "settings": return validSettings(value);
+    case "customApps": return Array.isArray(value) && value.every(validAppRecord);
+    case "appOverrides": return validAppOverrides(value);
+    case "containers": return validContainers(value);
+    case "favorites":
+    case "pinned": return isStringArray(value);
+    case "recent":
+    case "history":
+    case "bookmarks": return validActivityEntries(value);
+    case "todos":
+      return Array.isArray(value) && value.every((item) =>
+        isPlainRecord(item) && isString(item.id) && isString(item.title) &&
+        typeof item.done === "boolean" && ["low", "medium", "high"].includes(String(item.priority)) &&
+        isString(item.due) && isFiniteNumber(item.createdAt)
+      );
+    case "notes":
+      return Array.isArray(value) && value.every((item) =>
+        isPlainRecord(item) && isString(item.id) && isString(item.title) &&
+        isString(item.body) && isFiniteNumber(item.updatedAt)
+      );
+    case "habits":
+      return Array.isArray(value) && value.every((item) =>
+        isPlainRecord(item) && isString(item.id) && isString(item.name) &&
+        isString(item.emoji) && isStringArray(item.days) && isFiniteNumber(item.createdAt)
+      );
+    case "goals":
+      return Array.isArray(value) && value.every((item) =>
+        isPlainRecord(item) && isString(item.id) && isString(item.title) &&
+        isFiniteNumber(item.target) && item.target > 0 &&
+        isFiniteNumber(item.current) && item.current >= 0 &&
+        isString(item.unit) && isFiniteNumber(item.createdAt)
+      );
+    case "wallpaper": return validWallpaper(value);
+    case "timerState":
+      return isPlainRecord(value) &&
+        isFiniteNumber(value.duration) && value.duration > 0 &&
+        isFiniteNumber(value.remaining) && value.remaining >= 0 && value.remaining <= value.duration &&
+        typeof value.running === "boolean" &&
+        isFiniteNumber(value.endsAt) &&
+        ["focus", "break"].includes(String(value.mode)) &&
+        isFiniteNumber(value.sessions) && value.sessions >= 0 &&
+        isString(value.date) && /^\d{4}-\d{2}-\d{2}$/.test(value.date);
+    case "weatherPlace":
+      return isPlainRecord(value) && isString(value.name) &&
+        (value.country === undefined || isString(value.country)) &&
+        isFiniteNumber(value.latitude) && value.latitude >= -90 && value.latitude <= 90 &&
+        isFiniteNumber(value.longitude) && value.longitude >= -180 && value.longitude <= 180;
+    default: return false;
+  }
 }
 
 /** Validate the complete v1 backup before any persisted data is changed. */
@@ -45,19 +269,33 @@ export function validateBackupPayload(payload: unknown): ValidatedBackup | null 
   if (!isPlainRecord(payload.data) || !isPlainRecord(payload.uploads)) return null;
 
   const data = payload.data;
-  if (Object.keys(data).some((key) => !BACKUP_DATA_KEYS.has(key))) return null;
+  if (
+    Object.keys(data).some((key) => !BACKUP_DATA_KEYS.has(key) || !validDataEntry(key, data[key])) ||
+    !Object.prototype.hasOwnProperty.call(data, "settings")
+  ) return null;
 
   const uploads = payload.uploads;
   const safeUploads: Record<string, string> = {};
+  let totalUploadBytes = 0;
   for (const [key, value] of Object.entries(uploads)) {
     if (!/^wallpaperBlob_[a-z0-9_]+$/i.test(key)) return null;
     if (
-      typeof value !== "string" ||
-      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
-    ) {
-      return null;
-    }
+      !isString(value) ||
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ||
+      value.length > 21 * 1024 * 1024
+    ) return null;
+    totalUploadBytes += value.length;
+    if (totalUploadBytes > 100 * 1024 * 1024) return null;
     safeUploads[key] = value;
+  }
+
+  const wallpaper = data.wallpaper;
+  if (isPlainRecord(wallpaper)) {
+    const referencedKeys = [wallpaper.active, ...((wallpaper.saved as unknown[]) ?? [])]
+      .filter(isPlainRecord)
+      .filter((item) => item.kind === "upload")
+      .map((item) => String(item.storageKey));
+    if (referencedKeys.some((key) => !Object.prototype.hasOwnProperty.call(safeUploads, key))) return null;
   }
 
   return { data, uploads: safeUploads };

@@ -117,6 +117,10 @@ export function SettingsScreen({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    if (file.size > 105 * 1024 * 1024) {
+      notify("That backup is larger than the 105 MB restore limit", "error");
+      return;
+    }
     setDataBusy(true);
     try {
       const text = await file.text();

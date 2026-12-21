@@ -5,6 +5,7 @@ import {
   formatTimeAgo,
   makeId,
   normalizeUrl,
+  restoreTimerState,
   todayKey,
   validateBackupPayload,
   writeBackupData,
@@ -95,19 +96,31 @@ describe("backup handling", () => {
   });
 
   it("accepts only supported versioned backup payloads", () => {
+    const validSettings = {
+      name: "Restored", theme: "dark", accent: "#6F8F74", accentName: "Sage",
+      engine: "google", clock24: false, showSeconds: false, showGreeting: true,
+      showDate: true, showShortcuts: true, shortcuts: [], showDock: true,
+      sidebarExpanded: false, dynamicColor: false,
+    };
     const valid = {
       product: "AndrewTab",
       version: 1,
-      data: { settings: { name: "Restored" }, wallpaper: { saved: [] } },
-      uploads: {
-        wallpaperBlob_upload_123: "data:image/png;base64,aGVsbG8=",
+      data: {
+        settings: validSettings,
+        containers: [],
+        timerState: { duration: 1500, remaining: 1500, running: false, endsAt: 0, mode: "focus", sessions: 0, date: "2026-12-21" },
       },
+      uploads: { wallpaperBlob_upload_123: "data:image/png;base64,aGVsbG8=" },
     };
     expect(validateBackupPayload(valid)).toEqual({
       data: valid.data,
       uploads: valid.uploads,
     });
     expect(validateBackupPayload({ ...valid, version: 2 })).toBeNull();
+    expect(validateBackupPayload({ ...valid, data: { ...valid.data, timerState: { duration: 1500, remaining: 1500, running: false, endsAt: 0, mode: "unknown", sessions: 0, date: "2026-12-21" } } })).toBeNull();
+    expect(validateBackupPayload({ ...valid, data: { ...valid.data, bookmarks: [{ id: "b1", name: "bad", url: "javascript:alert(1)", at: 1 }] } })).toBeNull();
+    expect(validateBackupPayload({ ...valid, data: { ...valid.data, customApps: [{ id: "x", name: "bad", url: "javascript:alert(1)", categories: ["custom"], isCustom: true, createdAt: 1 }] } })).toBeNull();
+    expect(validateBackupPayload({ ...valid, data: { ...valid.data, settings: { ...validSettings, engine: "javascript" } } })).toBeNull();
     expect(validateBackupPayload({ ...valid, data: [] })).toBeNull();
     expect(
       validateBackupPayload({ ...valid, data: { settings: {}, arbitrary: "value" } })
@@ -131,6 +144,23 @@ describe("backup handling", () => {
   });
 });
 
+describe("timer restoration", () => {
+  it("completes an expired focus session when the panel reopens", () => {
+    const now = new Date(2026, 11, 21, 12).getTime();
+    const date = todayKey(new Date(now));
+    const restored = restoreTimerState({ duration: 1500, remaining: 0, running: true, endsAt: now - 1000, mode: "focus", sessions: 2, date }, now);
+    expect(restored.completedMode).toBe("focus");
+    expect(restored.state).toMatchObject({ mode: "break", duration: 300, remaining: 300, running: false, endsAt: 0, sessions: 3, date });
+  });
+
+  it("does not increment focus sessions when a break expires", () => {
+    const now = new Date(2026, 11, 21, 12).getTime();
+    const date = todayKey(new Date(now));
+    const restored = restoreTimerState({ duration: 300, remaining: 0, running: true, endsAt: now - 1000, mode: "break", sessions: 3, date }, now);
+    expect(restored.completedMode).toBe("break");
+    expect(restored.state).toMatchObject({ mode: "focus", duration: 1500, remaining: 1500, running: false, sessions: 3 });
+  });
+});
 describe("clearAppData", () => {
   beforeEach(() => {
     window.localStorage.clear();
