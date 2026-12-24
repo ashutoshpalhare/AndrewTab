@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  Bookmark,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -53,14 +52,13 @@ interface ChromeEvent {
 }
 
 const getChrome = () => (window as Window & { chrome?: ChromeApi }).chrome;
-const isExtension = () => Boolean(getChrome()?.history && getChrome()?.bookmarks);
 
 function useBrowserHistory(limit: number) {
   const [items, setItems] = useState<ChromeHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     const historyApi = getChrome()?.history;
     if (!historyApi) {
       setItems([]);
@@ -85,11 +83,11 @@ function useBrowserHistory(limit: number) {
       setError("Could not read browser history. Check the extension permissions and reload AndrewTab.");
       setLoading(false);
     }
-  };
+  }, [limit]);
 
   useEffect(() => {
     refresh();
-  }, [limit]);
+  }, [refresh]);
 
   return { items, loading, error, refresh, setItems };
 }
@@ -254,7 +252,7 @@ export function BrowserBookmarksPanel({ onOpen }: { onOpen: (name: string, url: 
   const [folderId, setFolderId] = useState("");
   const [formError, setFormError] = useState("");
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     const api = getChrome()?.bookmarks;
     if (!api) {
       setError("Chrome bookmarks are available when AndrewTab is installed as a Chrome extension.");
@@ -268,7 +266,7 @@ export function BrowserBookmarksPanel({ onOpen }: { onOpen: (name: string, url: 
       else { setTree(nodes); setError(""); }
       setLoading(false);
     });
-  };
+  }, []);
 
   useEffect(() => {
     refresh();
@@ -277,7 +275,7 @@ export function BrowserBookmarksPanel({ onOpen }: { onOpen: (name: string, url: 
     const events = [api?.onCreated, api?.onRemoved, api?.onChanged, api?.onMoved].filter((event): event is ChromeEvent => Boolean(event));
     events.forEach((event) => event.addListener(update));
     return () => events.forEach((event) => event.removeListener(update));
-  }, []);
+  }, [refresh]);
 
   const folders = useMemo(() => {
     const result: { id: string; title: string; depth: number }[] = [];
