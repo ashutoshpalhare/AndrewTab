@@ -333,6 +333,10 @@ button:disabled {
   transition: background 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 
+.searchbar[data-engine-open="true"] {
+  z-index: 20;
+}
+
 .searchbar:focus-within {
   background: color-mix(in srgb, var(--home-glass) 72%, rgba(28, 40, 32, 0.6));
   border-color: rgba(var(--accent-rgb) / 0.85);

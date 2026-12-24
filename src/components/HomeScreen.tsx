@@ -244,7 +244,12 @@ export function HomeScreen({ onNavigate, onOpenApp, onFocus }: HomeProps) {
             </div>
           ) : null}
 
-          <form className="searchbar" onSubmit={submitSearch} role="search">
+          <form
+            className="searchbar"
+            data-engine-open={engineOpen}
+            onSubmit={submitSearch}
+            role="search"
+          >
             <Search size={17} strokeWidth={2} style={{ opacity: 0.76 }} />
             <input
               id="andrewtab-search"
