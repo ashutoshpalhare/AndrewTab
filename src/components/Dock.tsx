@@ -31,13 +31,12 @@ import {
   TimerPanel,
   WeatherPanel,
 } from "@/components/utilities";
+import { NotesPanel, TodoPanel } from "./dock/panels";
 import {
-  BookmarksPanel,
-  HistoryPanel,
-  NotesPanel,
-  RecentPanel,
-  TodoPanel,
-} from "./dock/panels";
+  BrowserBookmarksPanel,
+  BrowserHistoryPanel,
+  BrowserRecentPanel,
+} from "./dock/BrowserPanels";
 
 
 const DOCK_ITEMS: {
@@ -56,15 +55,15 @@ const DOCK_ITEMS: {
 const PANEL_META: Record<DockPanelId, { title: string; subtitle: string }> = {
   recent: {
     title: "Recent",
-    subtitle: "The places you visited a moment ago",
+    subtitle: "Your latest browser visits and AndrewTab launches",
   },
   history: {
     title: "History",
-    subtitle: "Your AndrewTab activity, kept on this device",
+    subtitle: "Search and revisit your Chrome browsing history",
   },
   bookmarks: {
     title: "Bookmarks",
-    subtitle: "A small, deliberate reading list",
+    subtitle: "Your Chrome bookmarks, folders and saved links",
   },
   todo: {
     title: "To-do",
@@ -272,9 +271,9 @@ export function Dock({
               />
             ) : null}
             {panel === "history" ? (
-              <HistoryPanel onOpen={openUrl} />
+              <BrowserHistoryPanel onOpen={openUrl} />
             ) : null}
-            {panel === "bookmarks" ? <BookmarksPanel onOpen={openUrl} /> : null}
+            {panel === "bookmarks" ? <BrowserBookmarksPanel onOpen={openUrl} /> : null}
             {panel === "todo" ? (
               <TodoPanel
                 onOpenPlanner={() => {
