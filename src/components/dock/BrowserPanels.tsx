@@ -69,7 +69,7 @@ function useBrowserHistory(limit: number) {
     setLoading(true);
     setError("");
     try {
-      historyApi.search({ text: "", startTime: Date.now() - 90 * 24 * 60 * 60 * 1000, maxResults: limit }, (results) => {
+      historyApi.search({ text: "", maxResults: limit }, (results) => {
         const runtimeError = getChrome()?.runtime?.lastError;
         if (runtimeError) {
           setError(runtimeError.message || "Could not read browser history.");
@@ -200,7 +200,7 @@ export function BrowserHistoryPanel({ onOpen }: { onOpen: (name: string, url: st
           ))}
         </div>
       ) : null}
-      {!loading && !filtered.length ? <EmptyState icon={<History size={21} />} title={term ? "Nothing matches" : "No browser history found"} detail={error || "Chrome history from the last 90 days will appear here."} /> : null}
+      {!loading && !filtered.length ? <EmptyState icon={<History size={21} />} title={term ? "Nothing matches" : "No browser history found"} detail={error || "Your most recent Chrome browsing history will appear here."} /> : null}
       <div style={{ borderTop: "1px solid var(--line)", marginTop: 12, paddingTop: 10 }}>
         <button type="button" className="btn btn--sm" onClick={() => setShowLocal((value) => !value)}><ChevronDown size={11} /> AndrewTab activity ({localFiltered.length})</button>
         {showLocal ? (
