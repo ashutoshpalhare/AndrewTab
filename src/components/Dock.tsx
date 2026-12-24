@@ -262,7 +262,7 @@ export function Dock({
 
           <div className="dock-panel__body thin-scroll">
             {panel === "recent" ? (
-              <RecentPanel
+              <BrowserRecentPanel
                 onOpen={openUrl}
                 onBrowse={() => {
                   setPanel(null);
