@@ -1,0 +1,48 @@
+name: Package Chrome Extension Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    name: Build and publish extension ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build extension
+        run: npm run build
+
+      - name: Validate extension package
+        run: |
+          test -f dist/manifest.json
+          test -f dist/index.html
+          test -d dist/icons
+          node -e "const m=require('./dist/manifest.json'); if(m.manifest_version!==3 || !m.chrome_url_overrides?.newtab) process.exit(1)"
+
+      - name: Create upload-ready ZIP
+        run: |
+          cd dist
+          zip -r "../AndrewTab-${GITHUB_REF_NAME}.zip" .
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AndrewTab ${{ github.ref_name }}
+          generate_release_notes: true
+          files: AndrewTab-${{ github.ref_name }}.zip
